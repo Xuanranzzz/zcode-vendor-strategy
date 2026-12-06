@@ -37,11 +37,32 @@ const quotaSetStd = (v) => `${v}=new Set([${QUOTA_CODES}])`;
 const quotaSetAgg = (v) => `${v}=new Set([])`;
 
 /** 内联限流错误码条目（模型限流，新构建里独立成条且 retryable=false）。
- *  enums 为各构建的压缩枚举命名空间：2026-09-22 / 2026-10-10 为 Rs/vs/el，2026-10-19 为 as/bs/tl。 */
+ *  enums 为各构建的压缩枚举命名空间：
+ *    2026-09-22 / 2026-10-10 为 Rs/vs/el，2026-10-19 为 as/bs/tl，2026-11-30 为 Ki/gs/Wc。 */
 const inlineRateLimited = (code, retryable, enums = { code: 'Rs', reason: 'vs', retryReason: 'el' }) =>
   `["${code}",{code:${enums.code}.ModelRateLimited,reason:${enums.reason}.RateLimited,retryReason:${enums.retryReason}.RateLimited,retryable:${retryable}}]`;
 
-// ---------- 构建 2026-10-19（当前版本，zcode.cjs 15,243,891 字节） ----------
+// ---------- 构建 2026-11-30（当前版本，zcode.cjs 15,913,634 字节） ----------
+
+const X = {
+  enums: { code: 'Ki', reason: 'gs', retryReason: 'Wc' },
+  // 延迟计算函数：本构建在原指数退避+抖动之外，新增了「服务端 Retry-After 头 + 抖动」分支
+  // （mka 判定 Retry-After 合法、b3e 算抖动幅度）。激进版把整段换成线性 1-5s、封顶 5s，
+  // 但保留 mka(n,s)?n:... —— 服务端显式要求的等待（<5s）仍被尊重并封顶在 5s。
+  delayStd:
+    'function Nce(e,t,n){let o=e.baseDelayMs*e.backoffFactor**Math.max(0,t-1),i=Math.min(o,e.maxDelayMs);return mka(n,o)?e.jitter?n+Math.round(Math.random()*b3e(n)):n:!e.jitter||i===0?i:Math.round(i*(.5+Math.random()*.5))}',
+  delayAgg: 'function Nce(e,t,n){let s=Math.min(Math.max(0,t),5)*1e3;return Math.min(mka(n,s)?n:s,5e3)}',
+  // 默认重试参数（maxAttempts 含首次请求，1001 = 1000 次重试；对象后随逗号，非分号）
+  paramsStd: 'v3e={backoffFactor:2,baseDelayMs:2e3,jitter:!0,maxAttempts:11,maxDelayMs:6e4},',
+  paramsAgg: 'v3e={backoffFactor:1,baseDelayMs:1e3,jitter:!1,maxAttempts:1001,maxDelayMs:5e3},',
+  // 配额类错误分类（被 14 个配额错误码共用；Dba 是预置的可重试变体，勿混淆）
+  quotaClassStd: 'Pba={code:Ki.ModelRateLimited,reason:gs.RateLimited,retryReason:Wc.RateLimited,retryable:!1}',
+  quotaClassAgg: 'Pba={code:Ki.ModelRateLimited,reason:gs.RateLimited,retryReason:Wc.RateLimited,retryable:!0}',
+  quotaSetStd: quotaSetStd('kka'),
+  quotaSetAgg: quotaSetAgg('kka'),
+};
+
+// ---------- 构建 2026-10-19（zcode.cjs 15,243,891 字节，保留兼容） ----------
 
 const C = {
   enums: { code: 'as', reason: 'bs', retryReason: 'tl' },
@@ -98,6 +119,20 @@ const O = {
 // ---------- 构建表（新构建在前；识别时取匹配数最多的一组） ----------
 
 export const BUILDS = [
+  {
+    id: '2026-11-30',
+    note: 'ZCode 2026-11-30 构建（zcode.cjs 15,913,634 字节，函数名 Nce/v3e/Pba/kka，枚举 Ki/gs/Wc；延迟函数新增 Retry-After 抖动分支 mka/b3e）',
+    segments: [
+      { name: '延迟计算函数', std: X.delayStd, agg: X.delayAgg },
+      { name: '默认重试参数', std: X.paramsStd, agg: X.paramsAgg },
+      { name: '配额错误分类', std: X.quotaClassStd, agg: X.quotaClassAgg },
+      { name: '配额码短路集合', std: X.quotaSetStd, agg: X.quotaSetAgg },
+      // 限流码 1308/1310/1313 仍是独立内联条目（retryable=false），枚举命名空间本轮换成 Ki/gs/Wc
+      { name: '限流码 1308', std: inlineRateLimited('1308', '!1', X.enums), agg: inlineRateLimited('1308', '!0', X.enums), optional: true },
+      { name: '限流码 1310', std: inlineRateLimited('1310', '!1', X.enums), agg: inlineRateLimited('1310', '!0', X.enums), optional: true },
+      { name: '限流码 1313', std: inlineRateLimited('1313', '!1', X.enums), agg: inlineRateLimited('1313', '!0', X.enums), optional: true },
+    ],
+  },
   {
     id: '2026-10-19',
     note: 'ZCode 2026-10-19 构建（zcode.cjs 15,243,891 字节，函数名 _ie/$Le/Z9s/FHs，枚举 as/bs/tl）',

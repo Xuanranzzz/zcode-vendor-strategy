@@ -470,3 +470,56 @@ node retry-strategy/scripts/apply-retry.mjs apply standard
 ```
 
 还原后文件字节数应为 **15,243,891**，同样需要重启 ZCode。
+
+
+## 十、2026-11-30 构建适配（v0.4）
+
+> 适配日期：2026-12-06。目标文件：`<ZCode安装目录>\resources\glm\zcode.cjs`，15,913,634 字节（文件 mtime 2026-11-30 21:30）。
+
+### 10.1 为什么 v0.3 的 7 处锚点全部失效
+
+ZCode 再次重新打包，压缩标识符又一次全部改名，v0.3（2026-10-19 构建）的锚点一个都匹配不到。这次**枚举命名空间**再次更换，且**延迟计算函数新增了一个分支**：
+
+| 旧名（2026-10-19） | 新名（2026-11-30） |
+|---|---|
+| `_ie`（延迟计算，辅助函数 `CHs`） | `Nce`（辅助函数 `mka`，抖动幅度 `b3e`） |
+| `$Le`（默认重试参数） | `v3e` |
+| `Z9s`（配额错误分类，可重试变体 `X9s`） | `Pba`（可重试变体 `Dba`，注意区分） |
+| `FHs`（配额码短路集合） | `kka` |
+| 枚举 `as` / `bs` / `tl` | 枚举 `Ki` / `gs` / `Wc` |
+
+结构上仍与上一版一致：全文 `baseDelayMs*` 只有 1 处（`Nce` 一个延迟实现）；子代理瞬态退避（`nWo`/`wWa`/`kWa`）仍不存在；1308/1310/1313 三个限流码仍是独立内联条目且 `retryable:!1`；`1005` 仍归类 `InvalidRequest`。所以改动仍是 **4 处必需 + 3 处可选**。
+
+### 10.2 延迟函数的新增分支（本版唯一结构变化）
+
+`Nce` 相比上一版的 `_ie` 多了一个「服务端 Retry-After 头 + 抖动」分支：
+
+```js
+function Nce(e,t,n){let o=e.baseDelayMs*e.backoffFactor**Math.max(0,t-1),i=Math.min(o,e.maxDelayMs);
+  return mka(n,o)?e.jitter?n+Math.round(Math.random()*b3e(n)):n   // ← 新增：服务端显式 Retry-After
+  :!e.jitter||i===0?i:Math.round(i*(.5+Math.random()*.5))}
+```
+
+`mka(n,o)` 判定服务端 `Retry-After`（`n`）是否合法（有限、非负、≤上限 `hAn` 或 < 计算延迟 `o`），`b3e(n)` 按比例（`mga=.2`，封顶 `hga=5e3`）算抖动幅度。激进版把整段换成线性 1-5s，但**保留** `mka(n,s)?n:...` —— 服务端显式要求的等待（< 5s）仍被尊重并封顶在 5s：
+
+```js
+function Nce(e,t,n){let s=Math.min(Math.max(0,t),5)*1e3;return Math.min(mka(n,s)?n:s,5e3)}
+```
+
+`b3e`/`mga`/`hga` 仍被别处（冷却预估等）引用，**不改**；激进版不再读 `jitter`，`v3e` 里的 `jitter:!1` 只为语义自洽。
+
+### 10.3 四处必需 + 三处可选
+
+四处必需同 9.2 的来龙去脉，仅换名：延迟函数 `Nce`、参数 `v3e`（注意本版对象后随**逗号** `},` 而非分号）、配额分类 `Pba`、短路集合 `kka`。三处可选（1308/1310/1313）同 9.3，枚举名换成 `Ki/gs/Wc`。`1005` 保持 `!1`，`3008`/`3009`/`3010`/`1304` 不动。
+
+### 10.4 验证记录（2026-12-06 实测）
+
+| # | 检查项 | 结果 |
+|---|---|---|
+| 1 | 应用前 `status` | `currentStrategy:"standard"`、`detectedBuild:"2026-11-30"`，7 个锚点 std 计数均为 1 |
+| 2 | `apply aggressive` | 7 处替换全部成功，`vm.Script` 编译校验通过 |
+| 3 | 文件字节数 | 15,913,634 → **15,913,243**（净 −391） |
+| 4 | 重复 `apply aggressive` | `changed:false`，幂等，未二次写入 |
+| 5 | 往返 `apply standard` | 回到 15,913,634 字节，SHA256 与原文件**逐字节一致**（`4D21A0E0…E284B1D`） |
+| 6 | `node --check zcode.cjs` | 退出码 0 |
+| 7 | 离线自测 | `node retry-strategy/scripts/selftest.mjs`：四种构建 49 项断言全部通过 |
