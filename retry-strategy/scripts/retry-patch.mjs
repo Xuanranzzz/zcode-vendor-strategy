@@ -42,7 +42,26 @@ const quotaSetAgg = (v) => `${v}=new Set([])`;
 const inlineRateLimited = (code, retryable, enums = { code: 'Rs', reason: 'vs', retryReason: 'el' }) =>
   `["${code}",{code:${enums.code}.ModelRateLimited,reason:${enums.reason}.RateLimited,retryReason:${enums.retryReason}.RateLimited,retryable:${retryable}}]`;
 
-// ---------- 构建 2026-11-30（当前版本，zcode.cjs 15,913,634 字节） ----------
+// ---------- 构建 2026-12-07（当前版本，zcode.cjs 16,107,431 字节） ----------
+
+const Y = {
+  enums: { code: 'Zi', reason: 'gs', retryReason: 'Wc' },
+  // 延迟计算函数：与 2026-11-30 同构（含服务端 Retry-After 抖动分支 mka/b3e 的对应物 zPa/b8e）。
+  // 激进版换成线性 1-5s、封顶 5s，保留 zPa(n,s)?n:... 尊重服务端 <5s 的显式等待。
+  delayStd:
+    'function _le(e,t,n){let o=e.baseDelayMs*e.backoffFactor**Math.max(0,t-1),i=Math.min(o,e.maxDelayMs);return zPa(n,o)?e.jitter?n+Math.round(Math.random()*b8e(n)):n:!e.jitter||i===0?i:Math.round(i*(.5+Math.random()*.5))}',
+  delayAgg: 'function _le(e,t,n){let s=Math.min(Math.max(0,t),5)*1e3;return Math.min(zPa(n,s)?n:s,5e3)}',
+  // 默认重试参数（maxAttempts 含首次请求，1001 = 1000 次重试；对象后随逗号）
+  paramsStd: 'v8e={backoffFactor:2,baseDelayMs:2e3,jitter:!0,maxAttempts:11,maxDelayMs:6e4},',
+  paramsAgg: 'v8e={backoffFactor:1,baseDelayMs:1e3,jitter:!1,maxAttempts:1001,maxDelayMs:5e3},',
+  // 配额类错误分类（被 14 个配额错误码共用；oAa 是预置的可重试变体，勿混淆）
+  quotaClassStd: 'nAa={code:Zi.ModelRateLimited,reason:gs.RateLimited,retryReason:Wc.RateLimited,retryable:!1}',
+  quotaClassAgg: 'nAa={code:Zi.ModelRateLimited,reason:gs.RateLimited,retryReason:Wc.RateLimited,retryable:!0}',
+  quotaSetStd: quotaSetStd('ZPa'),
+  quotaSetAgg: quotaSetAgg('ZPa'),
+};
+
+// ---------- 构建 2026-11-30（zcode.cjs 15,913,634 字节，保留兼容） ----------
 
 const X = {
   enums: { code: 'Ki', reason: 'gs', retryReason: 'Wc' },
@@ -119,6 +138,20 @@ const O = {
 // ---------- 构建表（新构建在前；识别时取匹配数最多的一组） ----------
 
 export const BUILDS = [
+  {
+    id: '2026-12-07',
+    note: 'ZCode 2026-12-07 构建（zcode.cjs 16,107,431 字节，函数名 _le/v8e/nAa/ZPa，枚举 Zi/gs/Wc；延迟函数仍含 Retry-After 抖动分支 zPa/b8e）',
+    segments: [
+      { name: '延迟计算函数', std: Y.delayStd, agg: Y.delayAgg },
+      { name: '默认重试参数', std: Y.paramsStd, agg: Y.paramsAgg },
+      { name: '配额错误分类', std: Y.quotaClassStd, agg: Y.quotaClassAgg },
+      { name: '配额码短路集合', std: Y.quotaSetStd, agg: Y.quotaSetAgg },
+      // 限流码 1308/1310/1313 仍是独立内联条目（retryable=false），枚举命名空间本轮 code 换成 Zi
+      { name: '限流码 1308', std: inlineRateLimited('1308', '!1', Y.enums), agg: inlineRateLimited('1308', '!0', Y.enums), optional: true },
+      { name: '限流码 1310', std: inlineRateLimited('1310', '!1', Y.enums), agg: inlineRateLimited('1310', '!0', Y.enums), optional: true },
+      { name: '限流码 1313', std: inlineRateLimited('1313', '!1', Y.enums), agg: inlineRateLimited('1313', '!0', Y.enums), optional: true },
+    ],
+  },
   {
     id: '2026-11-30',
     note: 'ZCode 2026-11-30 构建（zcode.cjs 15,913,634 字节，函数名 Nce/v3e/Pba/kka，枚举 Ki/gs/Wc；延迟函数新增 Retry-After 抖动分支 mka/b3e）',

@@ -523,3 +523,38 @@ function Nce(e,t,n){let s=Math.min(Math.max(0,t),5)*1e3;return Math.min(mka(n,s)
 | 5 | 往返 `apply standard` | 回到 15,913,634 字节，SHA256 与原文件**逐字节一致**（`4D21A0E0…E284B1D`） |
 | 6 | `node --check zcode.cjs` | 退出码 0 |
 | 7 | 离线自测 | `node retry-strategy/scripts/selftest.mjs`：四种构建 49 项断言全部通过 |
+
+
+## 十一、2026-12-07 构建适配（v0.5）
+
+> 适配日期：2026-12-08。目标文件：**`C:\Users\ChuanCi\AppData\Local\Programs\ZCode\resources\glm\zcode.cjs`**，构建 16,107,431 字节（文件 mtime 2026-12-07 16:52，ZCode 4.2.0）。
+
+### 11.1 本版要点：活动安装路径变了
+
+从本版起，ZCode 的**活动安装**从 `D:\ZCode\` 迁到了标准的 `C:\Users\ChuanCi\AppData\Local\Programs\ZCode\`（卸载注册表 `InstallLocation` 与运行中的 `ZCode.exe` 进程路径都指向 AppData）。旧 `D:\ZCode\` 是 2026-11-30 的残留安装，不再被运行。因此 `~/.zcode/retry-strategy-config.json` 里的 `zcodeCjs` 必须同步改到 AppData 路径，否则启动钩子会一直给一份没人用的旧文件打补丁。
+
+> 系统里同时存在两份 `zcode.cjs` 时，先确认哪份在运行（看进程路径 / 卸载注册表），再对那份操作。两份都打补丁也无害，但钩子只认 config 指向的那份。
+
+### 11.2 名字对照（结构同 2026-11-30）
+
+| 旧名（2026-11-30） | 新名（2026-12-07） |
+|---|---|
+| `Nce`（延迟计算，辅助 `mka`、抖动 `b3e`） | `_le`（辅助 `zPa`、抖动 `b8e`） |
+| `v3e`（默认重试参数） | `v8e`（仍以逗号 `},` 结尾） |
+| `Pba`（配额错误分类，可重试变体 `Dba`） | `nAa`（可重试变体 `oAa`） |
+| `kka`（配额码短路集合） | `ZPa` |
+| 枚举 `Ki` / `gs` / `Wc` | 枚举 `Zi` / `gs` / `Wc`（仅 code 换名） |
+
+延迟函数仍带服务端 Retry-After 抖动分支，激进版同样保留 `zPa(n,s)?n:...`。仍是 **4 处必需 + 3 处可选**，改动逻辑与第十节完全一致。
+
+### 11.3 验证记录（2026-12-08 实测）
+
+| # | 检查项 | 结果 |
+|---|---|---|
+| 1 | 应用前 `status`（AppData 文件） | `currentStrategy:"standard"`、`detectedBuild:"2026-12-07"`，7 个锚点 std 计数均为 1 |
+| 2 | `apply aggressive` | 7 处替换全部成功，`vm.Script` 编译校验通过 |
+| 3 | 文件字节数 | 16,107,431 → **16,107,040**（净 −391，与 2026-11-30 构建一致） |
+| 4 | 重复 `apply aggressive` | `changed:false`，幂等 |
+| 5 | 往返 `apply standard` | 回到 16,107,431 字节，SHA256 与原文件**逐字节一致**（`CEF22D5B…569357C9B`） |
+| 6 | `node --check zcode.cjs` | 退出码 0 |
+| 7 | 离线自测 | `node retry-strategy/scripts/selftest.mjs`：五种构建 61 项断言全部通过 |
