@@ -12,6 +12,14 @@
  */
 import fs from 'node:fs';
 import vm from 'node:vm';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+
+/** 流式恢复(busy/断流重连)激进态延迟表:预填 1001 项线性 1-5s(封顶 5s)。
+ *  存为数据文件避免 5KB 数组字面量塞爆本脚本;standard 用原 2 项表 jpi=[1e3,2e3]。 */
+const JPI_AGG = JSON.parse(
+  fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'jpi-aggressive.txt'), 'utf8')
+);
 
 /** needle 在 content 中出现的次数。 */
 export function countOf(content, needle) {
@@ -35,6 +43,33 @@ const QUOTA_CODES =
 
 const quotaSetStd = (v) => `${v}=new Set([${QUOTA_CODES}])`;
 const quotaSetAgg = (v) => `${v}=new Set([])`;
+
+// ---------- 其它重试/重连机制（2026-12-07 构建实测锚点，全部 optional） ----------
+// 目标：把面向瞬时/断连错误的各套重试上限也提到 ~1000，让无人值守时 agent 不轻易放弃。
+// 均标记 optional：条目不存在（换构建）时自动跳过，不连累核心模型重试补丁。
+
+/** 流式恢复（UI「重新连接中 X/10」的真身）：重试上限 Lpi=10 → 1001。
+ *  计数判定 Bpi(e){return e.streamRecoveryRetryCount<Lpi}。锚点带尾部逗号边界：
+ *  否则 std「Lpi=10」是 agg「Lpi=1001」的前缀，替换后 std 仍匹配 → 状态不明被拒。 */
+const streamRecoveryMaxStd = 'Lpi=10,';
+const streamRecoveryMaxAgg = 'Lpi=1001,';
+
+/** 流式恢复/busy 准入延迟表：standard 2 项（1s,2s，第3次起无延迟）→ 激进预填 1001 项线性 1-5s。
+ *  取值 jpi[e.streamRecoveryRetryCount]；busy 路径误用 jpi.length 当 maxRetries，改表后一并变 1000 次。 */
+const jpiTableStd = ',jpi=[1e3,2e3]';
+const jpiTableAgg = `,jpi=${JSON.stringify(JPI_AGG)}`;
+
+/** AI SDK 内置指数退避（generateText/streamText 底层）：maxRetries 默认 2 → 1001。 */
+const aiSdkRetriesStd = 'v1a=r(({maxRetries:e=2,initialDelayInMs:t=2e3,backoffFactor:n=2,abortSignal:o}={})';
+const aiSdkRetriesAgg = 'v1a=r(({maxRetries:e=1001,initialDelayInMs:t=2e3,backoffFactor:n=2,abortSignal:o}={})';
+
+/** MCP StreamableHTTP 传输重连（SSE 断线）：maxRetries 2 → 1001，30s 封顶不变（不刷屏）。 */
+const mcpReconnectStd = 'maxReconnectionDelay:3e4,reconnectionDelayGrowFactor:1.5,maxRetries:2}';
+const mcpReconnectAgg = 'maxReconnectionDelay:3e4,reconnectionDelayGrowFactor:1.5,maxRetries:1001}';
+
+/** MCP step-up 授权重连：Xza=1 → 1001。锚点带尾部 ,Qza= 边界（Xza=1 是 Xza=1001 的前缀）。 */
+const stepUpRetryStd = ',Xza=1,Qza=';
+const stepUpRetryAgg = ',Xza=1001,Qza=';
 
 /** 内联限流错误码条目（模型限流，新构建里独立成条且 retryable=false）。
  *  enums 为该构建的压缩枚举命名空间（各构建不同，见对应构建组的 enums 字段）：
@@ -161,6 +196,17 @@ export const BUILDS = [
       { name: '配额码短路集合', std: b20261207.quotaSetStd, agg: b20261207.quotaSetAgg },
       // 限流码 1308/1310/1313 仍是独立内联条目（retryable=false），枚举命名空间本轮 code 换成 Zi
       ...rateLimitSegments(b20261207.enums),
+      // ===== 其它重试/重连机制：把瞬时/断连类错误也提到 ~1000 次，供无人值守（全部 optional） =====
+      // 流式恢复重试上限 Lpi=10 → 1001（UI「重新连接中 X/10」的真身）
+      { name: '流式恢复重试上限', std: streamRecoveryMaxStd, agg: streamRecoveryMaxAgg, optional: true },
+      // 流式恢复/busy 延迟表 jpi 2 项 → 预填 1001 项线性 1-5s（busy 路径误用 jpi.length 当 maxRetries，一并变 1000 次）
+      { name: '流式恢复延迟表', std: jpiTableStd, agg: jpiTableAgg, optional: true },
+      // AI SDK 内置指数退避 maxRetries 2 → 1001（纯 HTTP 幂等）
+      { name: 'AI SDK 内置重试', std: aiSdkRetriesStd, agg: aiSdkRetriesAgg, optional: true },
+      // MCP StreamableHTTP 传输重连 maxRetries 2 → 1001（30s 封顶不变，不刷屏）
+      { name: 'MCP 传输重连', std: mcpReconnectStd, agg: mcpReconnectAgg, optional: true },
+      // MCP step-up 授权重连 Xza 1 → 1001
+      { name: 'step-up 授权重连', std: stepUpRetryStd, agg: stepUpRetryAgg, optional: true },
     ],
   },
   {
