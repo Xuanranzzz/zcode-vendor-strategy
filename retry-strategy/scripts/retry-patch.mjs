@@ -37,14 +37,26 @@ const quotaSetStd = (v) => `${v}=new Set([${QUOTA_CODES}])`;
 const quotaSetAgg = (v) => `${v}=new Set([])`;
 
 /** 内联限流错误码条目（模型限流，新构建里独立成条且 retryable=false）。
- *  enums 为各构建的压缩枚举命名空间：
- *    2026-09-22 / 2026-10-10 为 Rs/vs/el，2026-10-19 为 as/bs/tl，2026-11-30 为 Ki/gs/Wc。 */
-const inlineRateLimited = (code, retryable, enums = { code: 'Rs', reason: 'vs', retryReason: 'el' }) =>
+ *  enums 为该构建的压缩枚举命名空间（各构建不同，见对应构建组的 enums 字段）：
+ *    2026-09-22 / 2026-10-10 为 Rs/vs/el，2026-10-19 为 as/bs/tl，
+ *    2026-11-30 为 Ki/gs/Wc，2026-12-07 为 Zi/gs/Wc。 */
+const inlineRateLimited = (code, retryable, enums) =>
   `["${code}",{code:${enums.code}.ModelRateLimited,reason:${enums.reason}.RateLimited,retryReason:${enums.retryReason}.RateLimited,retryable:${retryable}}]`;
+
+/** 限流码 1308/1310/1313 在这些构建里是独立内联条目（retryable=false），补齐重试覆盖。
+ *  这三条是同构的可选片段，统一在这里生成，新增构建时不会漏拷某一条。
+ *  注：1005 归类为 InvalidRequest，保持不重试；3008/3009/3010/1304 是 ZCode 的显式策略，不动。 */
+const rateLimitSegments = (enums) =>
+  ['1308', '1310', '1313'].map((code) => ({
+    name: `限流码 ${code}`,
+    std: inlineRateLimited(code, '!1', enums),
+    agg: inlineRateLimited(code, '!0', enums),
+    optional: true,
+  }));
 
 // ---------- 构建 2026-12-07（当前版本，zcode.cjs 16,107,431 字节） ----------
 
-const Y = {
+const b20261207 = {
   enums: { code: 'Zi', reason: 'gs', retryReason: 'Wc' },
   // 延迟计算函数：与 2026-11-30 同构（含服务端 Retry-After 抖动分支 mka/b3e 的对应物 zPa/b8e）。
   // 激进版换成线性 1-5s、封顶 5s，保留 zPa(n,s)?n:... 尊重服务端 <5s 的显式等待。
@@ -63,7 +75,7 @@ const Y = {
 
 // ---------- 构建 2026-11-30（zcode.cjs 15,913,634 字节，保留兼容） ----------
 
-const X = {
+const b20261130 = {
   enums: { code: 'Ki', reason: 'gs', retryReason: 'Wc' },
   // 延迟计算函数：本构建在原指数退避+抖动之外，新增了「服务端 Retry-After 头 + 抖动」分支
   // （mka 判定 Retry-After 合法、b3e 算抖动幅度）。激进版把整段换成线性 1-5s、封顶 5s，
@@ -83,7 +95,7 @@ const X = {
 
 // ---------- 构建 2026-10-19（zcode.cjs 15,243,891 字节，保留兼容） ----------
 
-const C = {
+const b20261019 = {
   enums: { code: 'as', reason: 'bs', retryReason: 'tl' },
   // 延迟计算函数：原按 baseDelayMs × backoffFactor^(t-1) 指数退避 + 抖动
   delayStd:
@@ -101,7 +113,8 @@ const C = {
 
 // ---------- 构建 2026-10-10（上一版本，zcode.cjs 15,126,820 字节，保留兼容） ----------
 
-const N = {
+const b20261010 = {
+  enums: { code: 'Rs', reason: 'vs', retryReason: 'el' },
   // 延迟计算函数：原按 baseDelayMs × backoffFactor^(t-1) 指数退避 + 抖动
   delayStd:
     'function Moe(e,t,n){let o=e.baseDelayMs*e.backoffFactor**Math.max(0,t-1),i=Math.min(o,e.maxDelayMs);return iHs(n,o)?n:!e.jitter||i===0?i:Math.round(i*(.5+Math.random()*.5))}',
@@ -118,7 +131,7 @@ const N = {
 
 // ---------- 构建 2026-09-22（旧版本，保留兼容） ----------
 
-const O = {
+const b20260922 = {
   delayStd:
     'function ire(e,t,n){let o=e.baseDelayMs*e.backoffFactor**Math.max(0,t-1),s=Math.min(o,e.maxDelayMs);return y4s(n,o)?n:!e.jitter||s===0?s:Math.round(s*(.5+Math.random()*.5))}',
   delayAgg: 'function ire(e,t,n){let s=Math.min(Math.max(0,t),5)*1e3;return Math.min(y4s(n,s)?n:s,5e3)}',
@@ -142,69 +155,61 @@ export const BUILDS = [
     id: '2026-12-07',
     note: 'ZCode 2026-12-07 构建（zcode.cjs 16,107,431 字节，函数名 _le/v8e/nAa/ZPa，枚举 Zi/gs/Wc；延迟函数仍含 Retry-After 抖动分支 zPa/b8e）',
     segments: [
-      { name: '延迟计算函数', std: Y.delayStd, agg: Y.delayAgg },
-      { name: '默认重试参数', std: Y.paramsStd, agg: Y.paramsAgg },
-      { name: '配额错误分类', std: Y.quotaClassStd, agg: Y.quotaClassAgg },
-      { name: '配额码短路集合', std: Y.quotaSetStd, agg: Y.quotaSetAgg },
+      { name: '延迟计算函数', std: b20261207.delayStd, agg: b20261207.delayAgg },
+      { name: '默认重试参数', std: b20261207.paramsStd, agg: b20261207.paramsAgg },
+      { name: '配额错误分类', std: b20261207.quotaClassStd, agg: b20261207.quotaClassAgg },
+      { name: '配额码短路集合', std: b20261207.quotaSetStd, agg: b20261207.quotaSetAgg },
       // 限流码 1308/1310/1313 仍是独立内联条目（retryable=false），枚举命名空间本轮 code 换成 Zi
-      { name: '限流码 1308', std: inlineRateLimited('1308', '!1', Y.enums), agg: inlineRateLimited('1308', '!0', Y.enums), optional: true },
-      { name: '限流码 1310', std: inlineRateLimited('1310', '!1', Y.enums), agg: inlineRateLimited('1310', '!0', Y.enums), optional: true },
-      { name: '限流码 1313', std: inlineRateLimited('1313', '!1', Y.enums), agg: inlineRateLimited('1313', '!0', Y.enums), optional: true },
+      ...rateLimitSegments(b20261207.enums),
     ],
   },
   {
     id: '2026-11-30',
     note: 'ZCode 2026-11-30 构建（zcode.cjs 15,913,634 字节，函数名 Nce/v3e/Pba/kka，枚举 Ki/gs/Wc；延迟函数新增 Retry-After 抖动分支 mka/b3e）',
     segments: [
-      { name: '延迟计算函数', std: X.delayStd, agg: X.delayAgg },
-      { name: '默认重试参数', std: X.paramsStd, agg: X.paramsAgg },
-      { name: '配额错误分类', std: X.quotaClassStd, agg: X.quotaClassAgg },
-      { name: '配额码短路集合', std: X.quotaSetStd, agg: X.quotaSetAgg },
+      { name: '延迟计算函数', std: b20261130.delayStd, agg: b20261130.delayAgg },
+      { name: '默认重试参数', std: b20261130.paramsStd, agg: b20261130.paramsAgg },
+      { name: '配额错误分类', std: b20261130.quotaClassStd, agg: b20261130.quotaClassAgg },
+      { name: '配额码短路集合', std: b20261130.quotaSetStd, agg: b20261130.quotaSetAgg },
       // 限流码 1308/1310/1313 仍是独立内联条目（retryable=false），枚举命名空间本轮换成 Ki/gs/Wc
-      { name: '限流码 1308', std: inlineRateLimited('1308', '!1', X.enums), agg: inlineRateLimited('1308', '!0', X.enums), optional: true },
-      { name: '限流码 1310', std: inlineRateLimited('1310', '!1', X.enums), agg: inlineRateLimited('1310', '!0', X.enums), optional: true },
-      { name: '限流码 1313', std: inlineRateLimited('1313', '!1', X.enums), agg: inlineRateLimited('1313', '!0', X.enums), optional: true },
+      ...rateLimitSegments(b20261130.enums),
     ],
   },
   {
     id: '2026-10-19',
     note: 'ZCode 2026-10-19 构建（zcode.cjs 15,243,891 字节，函数名 _ie/$Le/Z9s/FHs，枚举 as/bs/tl）',
     segments: [
-      { name: '延迟计算函数', std: C.delayStd, agg: C.delayAgg },
-      { name: '默认重试参数', std: C.paramsStd, agg: C.paramsAgg },
-      { name: '配额错误分类', std: C.quotaClassStd, agg: C.quotaClassAgg },
-      { name: '配额码短路集合', std: C.quotaSetStd, agg: C.quotaSetAgg },
+      { name: '延迟计算函数', std: b20261019.delayStd, agg: b20261019.delayAgg },
+      { name: '默认重试参数', std: b20261019.paramsStd, agg: b20261019.paramsAgg },
+      { name: '配额错误分类', std: b20261019.quotaClassStd, agg: b20261019.quotaClassAgg },
+      { name: '配额码短路集合', std: b20261019.quotaSetStd, agg: b20261019.quotaSetAgg },
       // 限流码 1308/1310/1313 仍是独立内联条目（retryable=false），枚举命名空间本轮换成 as/bs/tl
-      { name: '限流码 1308', std: inlineRateLimited('1308', '!1', C.enums), agg: inlineRateLimited('1308', '!0', C.enums), optional: true },
-      { name: '限流码 1310', std: inlineRateLimited('1310', '!1', C.enums), agg: inlineRateLimited('1310', '!0', C.enums), optional: true },
-      { name: '限流码 1313', std: inlineRateLimited('1313', '!1', C.enums), agg: inlineRateLimited('1313', '!0', C.enums), optional: true },
+      ...rateLimitSegments(b20261019.enums),
     ],
   },
   {
     id: '2026-10-10',
-    note: 'ZCode 2026-10-10 构建（zcode.cjs 15,126,820 字节，函数名 Moe/PNe/Aqs/hHs）',
+    note: 'ZCode 2026-10-10 构建（zcode.cjs 15,126,820 字节，函数名 Moe/PNe/Aqs/hHs，枚举 Rs/vs/el）',
     segments: [
-      { name: '延迟计算函数', std: N.delayStd, agg: N.delayAgg },
-      { name: '默认重试参数', std: N.paramsStd, agg: N.paramsAgg },
-      { name: '配额错误分类', std: N.quotaClassStd, agg: N.quotaClassAgg },
-      { name: '配额码短路集合', std: N.quotaSetStd, agg: N.quotaSetAgg },
+      { name: '延迟计算函数', std: b20261010.delayStd, agg: b20261010.delayAgg },
+      { name: '默认重试参数', std: b20261010.paramsStd, agg: b20261010.paramsAgg },
+      { name: '配额错误分类', std: b20261010.quotaClassStd, agg: b20261010.quotaClassAgg },
+      { name: '配额码短路集合', std: b20261010.quotaSetStd, agg: b20261010.quotaSetAgg },
       // 以下三条补齐本次构建把 4 个配额码拆成内联条目后丢失的重试覆盖（1005 归类为
       // InvalidRequest，保持不重试；3008/3009/3010/1304 是 ZCode 的显式策略，不动）。
-      { name: '限流码 1308', std: inlineRateLimited('1308', '!1'), agg: inlineRateLimited('1308', '!0'), optional: true },
-      { name: '限流码 1310', std: inlineRateLimited('1310', '!1'), agg: inlineRateLimited('1310', '!0'), optional: true },
-      { name: '限流码 1313', std: inlineRateLimited('1313', '!1'), agg: inlineRateLimited('1313', '!0'), optional: true },
+      ...rateLimitSegments(b20261010.enums),
     ],
   },
   {
     id: '2026-09-22',
     note: 'ZCode 2026-09-22 构建（函数名 ire/EDe/nWo/$Ns/I4s）',
     segments: [
-      { name: '延迟计算函数', std: O.delayStd, agg: O.delayAgg },
-      { name: '默认重试参数', std: O.paramsStd, agg: O.paramsAgg },
-      { name: '子代理退避函数', std: O.subDelayStd, agg: O.subDelayAgg },
-      { name: '子代理退避常量', std: O.subConstStd, agg: O.subConstAgg },
-      { name: '配额错误分类', std: O.quotaClassStd, agg: O.quotaClassAgg },
-      { name: '配额码短路集合', std: O.quotaSetStd, agg: O.quotaSetAgg },
+      { name: '延迟计算函数', std: b20260922.delayStd, agg: b20260922.delayAgg },
+      { name: '默认重试参数', std: b20260922.paramsStd, agg: b20260922.paramsAgg },
+      { name: '子代理退避函数', std: b20260922.subDelayStd, agg: b20260922.subDelayAgg },
+      { name: '子代理退避常量', std: b20260922.subConstStd, agg: b20260922.subConstAgg },
+      { name: '配额错误分类', std: b20260922.quotaClassStd, agg: b20260922.quotaClassAgg },
+      { name: '配额码短路集合', std: b20260922.quotaSetStd, agg: b20260922.quotaSetAgg },
     ],
   },
 ];
@@ -219,12 +224,16 @@ function scoreBuild(build, content) {
   return score;
 }
 
-/** 识别当前文件属于哪个构建；识别不出返回 null。 */
+/** 识别当前文件属于哪个构建；识别不出返回 null。
+ *  识别门槛：必需片段须命中「多数」（≥3/4 向上取整）。仅命中个别片段（残缺/被改版的文件）
+ *  一律判为无法识别，避免误判后用错锚点集，把判断留给逐片段守卫之前就挡住。 */
 export function detectBuild(content) {
   let best = null;
   for (const build of BUILDS) {
+    const required = build.segments.filter((s) => s.optional !== true).length;
+    const threshold = Math.ceil(required * 0.75);
     const score = scoreBuild(build, content);
-    if (score > 0 && (best === null || score > best.score)) best = { build, score };
+    if (score >= threshold && (best === null || score > best.score)) best = { build, score };
   }
   return best;
 }
@@ -281,7 +290,16 @@ export function planApply(original, strategy) {
     const to = strategy === 'aggressive' ? seg.agg : seg.std;
     const fromCount = countOf(content, from);
     const toCount = countOf(content, to);
-    if (fromCount === 0 && toCount > 0) continue; // 已是目标状态
+    if (fromCount === 0 && toCount > 0) {
+      // 已是目标状态——但目标串必须恰好 1 次；出现多次说明文件被改坏/被篡改，拒绝。
+      if (toCount !== 1) {
+        throw new Error(
+          `[${build.id}] 片段「${seg.name}」已是目标状态，但目标串出现 ${toCount} 次（应为 1 次），` +
+            '状态不明，拒绝修改。可运行 status 查看详情。'
+        );
+      }
+      continue; // 已是目标状态
+    }
     if (fromCount === 0 && toCount === 0) {
       if (seg.optional === true) continue; // 该构建没有这个可选锚点
       throw new Error(
@@ -300,7 +318,9 @@ export function planApply(original, strategy) {
   return { build: build.id, changed: content !== original, content, messages };
 }
 
-/** 写入前做编译级语法校验（等价于 node --check），通过后原子替换。 */
+/** 写入前做编译级语法校验（等价于 node --check），通过后原子替换。
+ *  原子性：写同目录 tmp → fsync 落盘 → 继承原文件权限 → rename 覆盖；
+ *  任一步失败（如目标被占用）则清理 tmp，目标文件保持原样。 */
 export function writeTargetAtomic(target, content) {
   try {
     new vm.Script(content, { filename: 'zcode.cjs' });
@@ -310,8 +330,26 @@ export function writeTargetAtomic(target, content) {
     );
   }
   const tmp = `${target}.tmp-check`;
-  fs.writeFileSync(tmp, content, 'utf8');
-  fs.renameSync(tmp, target);
+  let mode;
+  try {
+    mode = fs.statSync(target).mode; // 继承原文件权限位
+  } catch {
+    mode = undefined;
+  }
+  let fd = null;
+  try {
+    fd = fs.openSync(tmp, 'w', mode);
+    fs.writeFileSync(fd, content, 'utf8');
+    fs.fsyncSync(fd); // rename 前确保落盘，避免极端掉电产出损坏文件
+    fs.renameSync(tmp, target);
+  } catch (e) {
+    throw new Error(
+      `写入失败，已回滚，目标文件保持原样。\n${String(e && e.message ? e.message : e).slice(0, 800)}`
+    );
+  } finally {
+    if (fd !== null) try { fs.closeSync(fd); } catch { /* 已关闭则忽略 */ }
+    try { fs.rmSync(tmp, { force: true }); } catch { /* rename 成功后 tmp 已不存在 */ }
+  }
 }
 
 /** 对磁盘上的目标文件应用策略。 */

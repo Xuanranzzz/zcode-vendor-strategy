@@ -6,8 +6,16 @@
         "hooks": [
           {
             "type": "process",
-            "command": "node",
-            "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/apply-retry.mjs", "auto"],
+            "command": "powershell",
+            "args": [
+              "-NoProfile",
+              "-ExecutionPolicy",
+              "Bypass",
+              "-File",
+              "${CLAUDE_PLUGIN_ROOT}/scripts/run-apply.ps1",
+              "-ScriptDir",
+              "${CLAUDE_PLUGIN_ROOT}/scripts"
+            ],
             "timeoutMs": 30000,
             "statusMessage": "保持重试策略（标准/激进）"
           }

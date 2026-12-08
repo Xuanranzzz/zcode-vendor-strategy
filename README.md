@@ -30,6 +30,7 @@ zcode-vendor-strategy/
     ├── .zcode-plugin/plugin.json       # 插件清单
     ├── commands/retry-strategy.md      # /retry-strategy 命令
     ├── hooks/hooks.json                # SessionStart 钩子（启动时自动保持策略）
+    ├── scripts/run-apply.ps1           # 钩子启动器（优先 node，无 node 回退 ZCode 自带运行时）
     ├── scripts/apply-retry.mjs         # 命令行入口（apply / auto / status）
     ├── scripts/retry-patch.mjs         # 补丁锚点表 + 构建识别 + 替换逻辑
     ├── scripts/selftest.mjs            # 离线自测（各构建的往返与幂等）
@@ -46,7 +47,7 @@ zcode-vendor-strategy/
 ## 使用
 
 1. 在输入框输入 `/retry-strategy`（或直接 `/retry-strategy 激进`），按提示选择「标准」或「激进」；
-2. 脚本会先识别目标 `zcode.cjs` 是哪个 ZCode 构建，再做精确字符串替换（当前 2026-10-19 构建为 4 处必需 + 3 处可选），写入前做编译级语法校验、失败自动回滚；
+2. 脚本会先识别目标 `zcode.cjs` 是哪个 ZCode 构建，再做精确字符串替换（按构建自动识别，最新构建为 4 处必需 + 3 处可选），写入前做编译级语法校验、失败自动回滚；
 3. **重启 ZCode 后生效**（正在运行的进程内存里仍是旧代码）；
 4. 之后每次启动 ZCode，SessionStart 钩子自动保持所选策略。
 
@@ -71,7 +72,7 @@ node scripts/apply-retry.mjs auto                          [--file <路径>]   #
 node scripts/apply-retry.mjs status                        [--file <路径>]   # 只读查看当前状态
 ```
 
-安全机制：每个补丁片段必须精确唯一匹配，状态不明时拒绝修改；写入前 `vm.Script` 编译校验；标准 ↔ 激进互为逆操作、可随时切换。
+安全机制：每个补丁片段必须精确唯一匹配，状态不明（找不到/出现多次）时拒绝修改；写入前 `vm.Script` 编译校验，写 tmp → fsync 落盘 → 继承原文件权限 → 原子 rename，任一步失败则清理 tmp 并回滚（目标文件保持原样）；标准 ↔ 激进互为逆操作、可随时切换。
 
 ## 开发与迭代
 
@@ -85,4 +86,4 @@ node scripts/apply-retry.mjs status                        [--file <路径>]   #
 - **必须重启 ZCode**，修改才会生效；
 - ZCode 更新会覆盖 `resources/glm/zcode.cjs`——这是钩子每次启动自动重新应用的原因；
 - 若 ZCode 更新后补丁片段匹配不上，脚本会安全报错并拒绝修改，届时需按新版运行时重新提取字符串（见 `docs/` 手册）；
-- 钩子通过 PATH 上的 `node` 运行脚本，若运行环境找不到 node，把 `hooks/hooks.json` 里的 `"node"` 改成 node 的绝对路径。
+- 钩子经 `scripts/run-apply.ps1` 运行脚本，**不要求电脑装了 node**：优先用 PATH 上的 `node`，没有 node 时自动回退到 ZCode 自带的 Electron 运行时（`ZCode.exe` + `ELECTRON_RUN_AS_NODE=1`）。自定义安装路径时可设环境变量 `ZCODE_ELECTRON` 指向 `ZCode.exe`；都找不到则静默跳过，绝不阻塞 ZCode 启动。
