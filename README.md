@@ -2,6 +2,8 @@
 
 ZCode 桌面客户端内置 agent 运行时的**模型请求重试策略切换插件**：在「标准」与「激进」两套重试行为之间一键切换，并在每次启动 ZCode 时自动保持所选策略——即使 ZCode 更新把运行时文件覆盖回原版，也会自动重新应用。
 
+> **不想用插件？** 见 [`docs/Agent手动修改指南.md`](docs/Agent手动修改指南.md)：一份给 AI Agent 的完整流程 + 单文件脚本。它不写死压缩后的函数名，靠语义自动发现锚点，ZCode 更新后通常直接重跑即可，不依赖插件升级。
+
 ## 背景
 
 ZCode 的模型请求重试参数**硬编码**在安装目录的 `resources/glm/zcode.cjs`（约 14.8MB 的打包 JS 运行时）里，没有任何公开配置项。默认（标准）行为：
@@ -26,6 +28,7 @@ ZCode 的模型请求重试参数**硬编码**在安装目录的 `resources/glm/
 zcode-vendor-strategy/
 ├── marketplace.json                    # 本地市场清单（dev-retry-strategy）
 ├── docs/ZCode重试策略修改说明.md        # 底层原理与手工修改手册
+├── docs/Agent手动修改指南.md            # 不用插件：给 Agent 的自动发现式补丁脚本与流程
 └── retry-strategy/                     # 插件本体
     ├── .zcode-plugin/plugin.json       # 插件清单
     ├── commands/retry-strategy.md      # /retry-strategy 命令
